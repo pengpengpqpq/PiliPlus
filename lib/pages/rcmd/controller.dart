@@ -97,37 +97,26 @@ class RcmdController extends CommonListController with RefreshImplMixin {
             if (key.isNotEmpty) existingKeys.add(key);
           }
 
-          // 2. 过滤掉新请求中与现有列表重复（或本批重复）的视频
+          // 2. 原地过滤掉新请求中与现有列表重复（或本批重复）的视频，保持 dataList 原始泛型类型
           final seenNewKeys = <String>{};
-          final uniqueNewItems = <dynamic>[];
-          for (final item in dataList) {
+          dataList.retainWhere((item) {
             final key = _itemKey(item);
-            if (key.isEmpty) {
-              uniqueNewItems.add(item);
-            } else if (!existingKeys.contains(key) && seenNewKeys.add(key)) {
-              uniqueNewItems.add(item);
-            }
-          }
+            if (key.isEmpty) return true;
+            return !existingKeys.contains(key) && seenNewKeys.add(key);
+          });
 
-          // 3. 记录锚点并将新内容插入顶部，老内容顺延到下方
-          if (uniqueNewItems.isNotEmpty) {
+          // 3. 记录锚点并将老内容顺延到新内容下方
+          if (dataList.isNotEmpty) {
             if (savedRcmdTip) {
               final anchorKey = _itemKey(response.first);
               lastSeenAnchorKey = anchorKey.isNotEmpty ? anchorKey : null;
-              _lastRefreshAt = uniqueNewItems.length;
+              _lastRefreshAt = dataList.length;
             } else {
               lastSeenAnchorKey = null;
               _lastRefreshAt = null;
             }
-            dataList
-              ..clear()
-              ..addAll(uniqueNewItems)
-              ..addAll(response);
-          } else {
-            dataList
-              ..clear()
-              ..addAll(response);
           }
+          dataList.addAll(response);
 
           // 4. 超出 300 条上限时仅裁剪最底部的老内容
           if (dataList.length > maxItems) {
