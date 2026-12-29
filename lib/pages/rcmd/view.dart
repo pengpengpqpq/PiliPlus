@@ -89,68 +89,87 @@ class _RcmdPageState extends State<RcmdPage>
       Loading() => _buildSkeleton,
       Success(:final response) =>
         response != null && response.isNotEmpty
-            ? SliverGrid.builder(
-                gridDelegate: gridDelegate,
-                itemBuilder: (context, index) {
-                  if (index == response.length - 1) {
-                    controller.onLoadMore();
-                  }
-                  if (controller.lastRefreshAt != null) {
-                    if (controller.lastRefreshAt == index) {
-                      return GestureDetector(
-                        onTap: () => controller
-                          ..animateToTop()
-                          ..showRefresh(),
-                        child: Card(
-                          child: Container(
-                            alignment: Alignment.center,
-                            padding: const .symmetric(horizontal: 10),
-                            child: Text(
-                              '上次看到这里\n点击刷新',
-                              textAlign: .center,
-                              style: TextStyle(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }
-                    final actualIndex = index > controller.lastRefreshAt!
-                        ? index - 1
-                        : index;
-                    return VideoCardV(
-                      videoItem: response[actualIndex],
-                      onRemove: () {
-                        if (controller.lastRefreshAt != null &&
-                            actualIndex < controller.lastRefreshAt!) {
-                          controller.lastRefreshAt =
-                              controller.lastRefreshAt! - 1;
-                        }
-                        controller.loadingState
-                          ..value.data!.removeAt(actualIndex)
-                          ..refresh();
-                      },
-                    );
-                  } else {
-                    return VideoCardV(
-                      videoItem: response[index],
-                      onRemove: () => controller.loadingState
-                        ..value.data!.removeAt(index)
-                        ..refresh(),
-                    );
-                  }
-                },
-                itemCount: controller.lastRefreshAt != null
-                    ? response.length + 1
-                    : response.length,
-              )
+            ? _buildFeedSliver(colorScheme, response)
             : HttpError(onReload: controller.onReload),
       Error(:final errMsg) => HttpError(
         errMsg: errMsg,
         onReload: controller.onReload,
       ),
     };
+  }
+
+  Widget _buildVideoCard(List<dynamic> response, int actualIndex) {
+    if (actualIndex == response.length - 1) {
+      controller.onLoadMore();
+    }
+    return VideoCardV(
+      videoItem: response[actualIndex],
+      onRemove: () {
+        if (controller.lastRefreshAt != null &&
+            actualIndex < controller.lastRefreshAt!) {
+          controller.lastRefreshAt = controller.lastRefreshAt! - 1;
+        }
+        controller.loadingState
+          ..value.data!.removeAt(actualIndex)
+          ..refresh();
+      },
+    );
+  }
+
+  Widget _buildFeedSliver(ColorScheme colorScheme, List<dynamic> response) {
+    final splitIndex = controller.resolveSplitIndex(response);
+    if (splitIndex <= 0 || splitIndex >= response.length) {
+      return SliverGrid.builder(
+        gridDelegate: gridDelegate,
+        itemBuilder: (context, index) => _buildVideoCard(response, index),
+        itemCount: response.length,
+      );
+    }
+
+    final oldCount = response.length - splitIndex;
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverGrid.builder(
+          gridDelegate: gridDelegate,
+          itemBuilder: (context, index) => _buildVideoCard(response, index),
+          itemCount: splitIndex,
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const .symmetric(vertical: 10),
+            child: Material(
+              color: colorScheme.secondaryContainer.withValues(alpha: 0.45),
+              borderRadius: Style.mdRadius,
+              clipBehavior: .hardEdge,
+              child: InkWell(
+                onTap: () => controller
+                  ..animateToTop()
+                  ..showRefresh(),
+                child: Padding(
+                  padding: const .symmetric(vertical: 10, horizontal: 12),
+                  child: Center(
+                    child: Text(
+                      '刚刚看到这里，点击刷新（已保留 $oldCount 条历史推荐）',
+                      textAlign: .center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        SliverGrid.builder(
+          gridDelegate: gridDelegate,
+          itemBuilder: (context, index) =>
+              _buildVideoCard(response, splitIndex + index),
+          itemCount: oldCount,
+        ),
+      ],
+    );
   }
 
   Widget get _buildSkeleton => SliverGrid(
